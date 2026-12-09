@@ -1,0 +1,21 @@
+# Local environment & secrets
+.env
+.venv/
+
+# External parser repo & generated packs
+ilmentufa/
+rag_pack/
+*.zip
+
+# Intermediate & rejected JSONL logs
+rejected_stage3.jsonl
+deduped_removed.jsonl
+*intermediate*.jsonl
+*checkpoint*.jsonl
+*candidates*.jsonl
+
+# Jupyter & Python caches
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+.pytest_cache/
