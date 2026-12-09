@@ -29,6 +29,16 @@ def test_schema_and_token_cap(nb_ns):
     ok_cat, _, reason_cat, _ = validate({"category": "nonexistent_cat", "en": "hi", "jbo": "coi"})
     assert not ok_cat and reason_cat == "schema_invalid"
 
+    ok_diff, cleaned_diff, reason_diff, _ = validate(
+        {"id": 11, "category": "math_arithmetic", "difficulty": "medium", "en": "Two plus two equals four.", "jbo": "li re su'i re du li vo"}
+    )
+    assert ok_diff and reason_diff == "ok" and cleaned_diff["difficulty"] == "medium"
+
+    ok_bad_diff, _, reason_bad_diff, _ = validate(
+        {"category": "math_arithmetic", "difficulty": "extreme", "en": "Two plus two equals four.", "jbo": "li re su'i re du li vo"}
+    )
+    assert not ok_bad_diff and reason_bad_diff == "schema_invalid"
+
     long_en = " ".join(["word"] * 300)
     ok_len, _, reason_len, _ = validate({"category": "logic", "en": long_en, "jbo": "ko'a jetnu"}, max_t5_tokens=256)
     assert not ok_len and reason_len == "token_cap_exceeded"
@@ -137,10 +147,12 @@ def test_stratified_eval_split_zero_overlap(nb_ns):
     rows = []
     idx = 1
     for cat in ["formal_logic", "math_arithmetic", "code_debugging"]:
-        for k in range(20):
-            rows.append({"id": idx, "category": cat, "en": f"{cat} sample {k}", "jbo": f"li {idx} du li {idx}"})
-            idx += 1
-    train_rows, eval_rows = split_fn(rows, eval_fraction=0.15, eval_max_rows=400, seed=42)
-    assert len(train_rows) + len(eval_rows) == 60
-    assert len(eval_rows) >= 6
+        for diff in ["easy", "medium", "hard"]:
+            for k in range(10):
+                rows.append({"id": idx, "category": cat, "difficulty": diff, "en": f"{cat} {diff} sample {k}", "jbo": f"li {idx} du li {idx}"})
+                idx += 1
+    train_rows, eval_rows = split_fn(rows, eval_fraction=0.10, eval_max_rows=400, seed=42)
+    assert len(train_rows) + len(eval_rows) == 90
+    assert len(eval_rows) == 9
+    assert {r["difficulty"] for r in eval_rows} == {"easy", "medium", "hard"}
     assert {r["id"] for r in train_rows}.isdisjoint({r["id"] for r in eval_rows})
