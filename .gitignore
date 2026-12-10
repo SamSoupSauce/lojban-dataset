@@ -10,6 +10,8 @@ data/unified/
 tmp_smoke_*/
 flan-t5-lojban-*/
 lojban-flan-t5-tokenizer/
+artifacts/
+eval_ungrammatical.jsonl
 *.zip
 
 # Intermediate & rejected JSONL logs
