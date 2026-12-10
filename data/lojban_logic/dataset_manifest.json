@@ -1,0 +1,40 @@
+{
+  "raw_candidates": 5200,
+  "unique_candidates": 5200,
+  "camxes_valid_pairs": 5200,
+  "camxes_rejected_pairs": 0,
+  "camxes_pass_rate": 100.0,
+  "split_counts": {
+    "train": 4164,
+    "val": 518,
+    "test": 518
+  },
+  "domain_counts": {
+    "formal_logic": 1600,
+    "farm_bot": 3600
+  },
+  "rule_counts": {
+    "chained_implication": 305,
+    "modus_tollens": 202,
+    "transitive_causal": 154,
+    "disjunctive_syllogism": 273,
+    "place_conversion_te": 21,
+    "conjunction_elim": 273,
+    "universal_instantiation": 83,
+    "modus_ponens": 197,
+    "place_conversion_se": 82,
+    "transitive_spatial": 10,
+    "leaf_chlorosis": 300,
+    "pest_removal": 300,
+    "battery_recharge": 300,
+    "heat_mitigation": 300,
+    "soil_ph_high_acid": 300,
+    "irrigation_overwatered": 300,
+    "irrigation_dry_rule": 300,
+    "frost_protection": 300,
+    "healthy_monitor": 300,
+    "tank_refill": 300,
+    "irrigation_dry": 300,
+    "harvest_ripe": 300
+  }
+}

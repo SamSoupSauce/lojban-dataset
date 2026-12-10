@@ -7,6 +7,7 @@ ilmentufa/
 rag_pack/
 data/cache/
 data/unified/
+data/lojban_logic/*.jsonl
 tmp_smoke_*/
 flan-t5-lojban-*/
 lojban-flan-t5-tokenizer/
