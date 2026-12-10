@@ -156,3 +156,85 @@ def test_stratified_eval_split_zero_overlap(nb_ns):
     assert len(eval_rows) == 9
     assert {r["difficulty"] for r in eval_rows} == {"easy", "medium", "hard"}
     assert {r["id"] for r in train_rows}.isdisjoint({r["id"] for r in eval_rows})
+
+
+def test_wordlists_and_bidirectional_lexical_separation(nb_ns):
+    parse_wl = nb_ns["parse_lojban_wordlists"]
+    to_bidir = nb_ns["to_bidirectional_t5_rows"]
+
+    gismu_lines = [
+        " bacru  ba'u  utter              x1 utters/says x2",
+        " klama  kla   come               x1 comes to x2",
+    ]
+    cmavo_lines = [
+        " .i     I     sentence separator  separates bridi",
+        " ki'u   BAI   because of reason   modal tag",
+    ]
+    gismu_set, cmavo_set, lex_rows = parse_wl(gismu_lines, cmavo_lines)
+    assert gismu_set == {"bacru", "klama"}
+    assert cmavo_set == {"i", "ki'u"}
+    assert len(lex_rows) == 4
+
+    pairs = [{"en": "I come to the house.", "jbo": "mi klama lo zdani", "source": "korpora", "tier": "tier_1_simple", "category": "stage12_tier_1_simple"}]
+    t5_rows = to_bidir(pairs, lexical_rows=lex_rows, shuffle_seed=42)
+    assert len(t5_rows) == 2 + 8
+
+    sentence_rows = [r for r in t5_rows if r["tier"] != "lexical_gloss"]
+    lex_t5 = [r for r in t5_rows if r["tier"] == "lexical_gloss"]
+    assert {r["direction"] for r in sentence_rows} == {"en2jbo", "jbo2en"}
+    assert all(r["input_text"].startswith(("translate English to Lojban: ", "translate Lojban to English: ")) for r in sentence_rows)
+    assert {r["direction"] for r in lex_t5} == {"en2jbo_lex", "jbo2en_lex"}
+    assert all(r["input_text"].startswith(("define Lojban word: ", "Lojban word for: ")) for r in lex_t5)
+    assert not any(r["input_text"].startswith(("translate English to Lojban: ", "translate Lojban to English: ")) for r in lex_t5)
+
+
+def test_unify_splits_vocab_coverage_and_parquet(nb_ns, tmp_path):
+    import pyarrow.parquet as pq
+
+    unify = nb_ns["unify_and_dedupe_all_stages"]
+    split_fn = nb_ns["build_unified_splits"]
+    cov_fn = nb_ns["compute_vocab_coverage_report"]
+    export_fn = nb_ns["export_unified_parquet"]
+    to_bidir = nb_ns["to_bidirectional_t5_rows"]
+
+    s3 = [
+        {"id": i + 1, "origin": "corpus4", "category": "formal_logic", "difficulty": "easy", "en": f"Logic statement number {i}", "jbo": f"ko'a jetnu li {i}"}
+        for i in range(15)
+    ]
+    s12 = [
+        {"source": "korpora", "tier": "tier_1_simple", "category": "stage12_tier_1_simple", "en": "Logic statement number 0", "jbo": "duplicate sentence", "gismu": ["jetnu"], "lujvo": [], "cmavo": ["li"]},
+        *[
+            {"source": "phrases", "tier": "tier_1_simple", "category": "stage12_tier_1_simple", "en": f"Everyday phrase number {i}", "jbo": f"mi klama li {i}", "gismu": ["klama"], "lujvo": [], "cmavo": ["mi", "li"]}
+            for i in range(15)
+        ],
+    ]
+
+    kept, removed = unify(s3, s12, ngram_n=3, jaccard_threshold=0.85)
+    assert len(kept) == 30
+    assert len(removed) == 1
+
+    train_p, val_p, test_p = split_fn(kept, val_fraction=0.10, test_fraction=0.10, eval_max_rows=10, seed=42)
+    assert len(train_p) + len(val_p) + len(test_p) == 30
+    assert {r["en"] for r in train_p}.isdisjoint({r["en"] for r in val_p})
+    assert {r["en"] for r in train_p}.isdisjoint({r["en"] for r in test_p})
+    assert {r["en"] for r in val_p}.isdisjoint({r["en"] for r in test_p})
+
+    # Prepopulate morph for deterministic offline vocab coverage test
+    for r in train_p:
+        r["_precomputed_morph"] = {"gismu": ["klama"] if "klama" in r["jbo"] else ["jetnu"], "lujvo": [], "cmavo": ["mi"]}
+
+    report_md = tmp_path / "vocab_cov.md"
+    cov = cov_fn(train_p, official_gismu={"klama", "jetnu", "bacru"}, official_cmavo={"mi", "do"}, min_freq=5, report_path=report_md)
+    assert set(cov["gismu_ge_min"]) == {"klama", "jetnu"}
+    assert cov["gismu_zero"] == ["bacru"]
+    assert cov["cmavo_ge_min"] == ["mi"]
+    assert cov["cmavo_zero"] == ["do"]
+    assert report_md.exists()
+
+    out_dir = tmp_path / "unified"
+    written = export_fn(to_bidir(train_p), to_bidir(val_p), to_bidir(test_p), out_dir, vocab_summary=cov)
+    assert written["train"].exists() and written["validation"].exists() and written["test"].exists()
+    tbl = pq.read_table(written["train"])
+    assert tbl.num_rows == len(train_p) * 2
+    assert set(tbl.column_names) == {"input_text", "target_text", "direction", "source", "tier", "category", "difficulty"}
+

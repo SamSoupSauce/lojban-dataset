@@ -5,6 +5,8 @@
 # External parser repo & generated packs
 ilmentufa/
 rag_pack/
+data/cache/
+data/unified/
 *.zip
 
 # Intermediate & rejected JSONL logs
