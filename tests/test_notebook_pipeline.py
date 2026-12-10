@@ -238,3 +238,19 @@ def test_unify_splits_vocab_coverage_and_parquet(nb_ns, tmp_path):
     assert tbl.num_rows == len(train_p) * 2
     assert set(tbl.column_names) == {"input_text", "target_text", "direction", "source", "tier", "category", "difficulty"}
 
+
+def test_unify_includes_everyday_gapfill_rows(nb_ns):
+    unify = nb_ns["unify_and_dedupe_all_stages"]
+    s3 = [{"id": 1, "origin": "corpus4", "category": "formal_logic", "difficulty": "easy", "en": "Logic holds.", "jbo": "ko'a jetnu"}]
+    s12 = [{"source": "korpora", "tier": "tier_1_simple", "category": "stage12_tier_1_simple", "en": "Hello.", "jbo": "coi", "gismu": [], "lujvo": [], "cmavo": ["coi"]}]
+    ev = [
+        {"id": 1, "category": "everyday_gapfill", "tier": "tier_2_compound", "en": "I like sweet melon.", "jbo": "mi nelci lo titla guzme", "gismu": ["nelci", "titla", "guzme"], "lujvo": [], "cmavo": ["mi", "lo"]},
+        {"id": 2, "category": "everyday_conversation", "tier": "tier_1_simple", "en": "Hello.", "jbo": "coi", "gismu": [], "lujvo": [], "cmavo": ["coi"]},
+    ]
+    kept, removed = unify(s3, s12, everyday_rows=ev, ngram_n=3, jaccard_threshold=0.85)
+    assert len(kept) == 3
+    assert len(removed) == 1
+    sources = {r["source"] for r in kept}
+    assert "everyday_gapfill" in sources
+    assert "everyday_conversation" in sources
+
